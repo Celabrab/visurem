@@ -1,2 +1,3 @@
-REM Visuels utilise ce composant libre :
+REM Visuels utilise ces composants libres :
 - Anton, police de caractères, The Anton Project Authors, licence SIL Open Font 1.1, paquet @fontsource/anton. https://github.com/googlefonts/AntonFont
+- Montserrat, police de caractères, The Montserrat Project Authors, licence SIL Open Font 1.1, paquet @fontsource-variable/montserrat. https://github.com/JulietaUla/Montserrat
