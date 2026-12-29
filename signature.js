@@ -9,7 +9,7 @@ const CHAMPS = [['prenom', 'Prénom', 'Prénom'], ['nom', 'Nom', 'Nom'], ['fonct
 const ROND = { x: 88.2, y: 75.3, r: 59.3 }, TEXTE = 220.5, FIN = 392; // FIN : le texte s'arrête avant le logo
 
 const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
-const e = { textes: Object.fromEntries(CHAMPS.map(f => [f[0], f[3] || ''])), photo: null, detouree: false, zoom: 1, px: 0, py: 0, taille: '1', fond: 'damier' };
+const e = { textes: Object.fromEntries(CHAMPS.map(f => [f[0], f[3] || ''])), photo: null, origine: null, detouree: false, decor: true, zoom: 1, px: 0, py: 0, taille: '1', fond: 'damier' };
 const exemple = () => !e.photo && CHAMPS.every(f => e.textes[f[0]].trim() === (f[3] || ''));
 const t = k => (exemple() ? CHAMPS.find(f => f[0] === k)[2] : e.textes[k]).trim().replace(/'/g, '’');
 
@@ -65,7 +65,7 @@ let prevu = 0;
 function maj() {
   prevu ||= requestAnimationFrame(() => {
     prevu = 0; dessiner(3);
-    const ex = exemple(); $('b-enr').disabled = $('b-copier').disabled = ex;
+    const ex = exemple(); $('b-enr').disabled = $('b-copier').disabled = ex || e.occupe;
     $('aide').textContent = ex ? 'Exemple : remplis tes informations.' : e.photo ? 'Glisse la photo pour la placer dans le rond.' : 'Il reste à choisir une photo.';
     $('b-retirer').hidden = $('l-zoom').hidden = !e.photo; $('b-photo').textContent = e.photo ? 'Changer la photo' : 'Choisir une photo';
     c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
@@ -97,6 +97,24 @@ function rogner(t) {
   const n = document.createElement('canvas'); n.width = r - g + 1; n.height = b - haut + 1; n.getContext('2d').drawImage(t, -g, -haut); return n;
 }
 let demande = 0;
+// Choisit la version à montrer : déjà détourée, détourée ici, ou avec son décor.
+async function placer(n) {
+  const p = e.origine; let net = rogner(p), mot = 'Photo déjà détourée : le dégradé apparaît derrière.';
+  if (!net) {
+    poser(p, false); mot = 'Photo avec son décor : elle remplit le rond.';
+    if (e.decor) {
+      dire('Je retire le décor. La première fois, cela peut prendre quelques secondes.'); e.occupe = true; maj();
+      await new Promise(ok => setTimeout(ok, 60)); // laisse le message s'afficher
+      try { const d = await detourer(p); if (n !== demande) return; net = d && rogner(d); mot = net ? 'Décor remplacé. Vérifie bien le contour des cheveux.' : 'Aucune personne trouvée : la photo garde son décor.'; }
+      catch { if (n !== demande) return; mot = 'Le décor n’a pas pu être retiré. La photo garde son décor.'; }
+    }
+  }
+  e.occupe = false; if (net) poser(net, true);
+  dire(mot); maj();
+}
+function poser(photo, detouree) {
+  e.photo = photo; e.detouree = detouree; e.px = e.py = 0; $('zoom').min = detouree ? .5 : 1; e.zoom = $('zoom').value = 1; maj();
+}
 async function ouvrir(f) {
   if (!f) return;
   const n = ++demande, url = URL.createObjectURL(f), im = new Image();
@@ -104,15 +122,14 @@ async function ouvrir(f) {
     im.src = url; await im.decode(); if (n !== demande) return; if (!im.naturalWidth) throw 0;
     const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), p = document.createElement('canvas');
     p.width = Math.round(im.naturalWidth * k); p.height = Math.round(im.naturalHeight * k); p.getContext('2d').drawImage(im, 0, 0, p.width, p.height);
-    const net = rogner(p); e.detouree = !!net; e.photo = net || p; e.px = e.py = 0;
-    $('zoom').min = net ? .5 : 1; e.zoom = $('zoom').value = 1;
-    dire(net ? 'Photo détourée : le dégradé apparaît derrière.' : 'Photo avec son décor : elle remplit le rond.'); maj();
+    e.origine = p; await placer(n);
   } catch { if (n === demande) dire('Cette photo ne s’ouvre pas. Essaie un fichier JPG ou PNG.'); }
   finally { URL.revokeObjectURL(url); }
 }
 $('b-photo').onclick = () => $('fichier').click();
 $('fichier').onchange = ev => { ouvrir(ev.target.files[0]); ev.target.value = ''; };
-$('b-retirer').onclick = () => { demande++; e.photo = null; maj(); };
+$('decor').onchange = ev => { e.decor = ev.target.checked; if (e.origine) placer(++demande); };
+$('b-retirer').onclick = () => { demande++; e.occupe = false; e.photo = e.origine = null; maj(); };
 addEventListener('dragover', ev => { ev.preventDefault(); $('scene').classList.add('sur'); });
 addEventListener('dragleave', ev => { if (!ev.relatedTarget) $('scene').classList.remove('sur'); });
 addEventListener('drop', ev => { ev.preventDefault(); $('scene').classList.remove('sur'); ouvrir(ev.dataTransfer.files[0]); });
