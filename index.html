@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>REM Visuels</title><link rel="icon" href="logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Anton;src:url(anton.woff2) format("woff2")}
+:root{--bleu:#175a96;--clair:#eaf2f9;--trait:#cfdce8;--or:#f5c451;--texte:#2d3a46;--gris:#5b6b7a}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:16px/1.5 Roboto,"Segoe UI",Arial,sans-serif;color:var(--texte);background:#fff}
+header{display:flex;align-items:center;gap:14px;padding:10px 24px;border-bottom:3px solid var(--bleu)}
+header img{height:50px}header h1{font-size:22px;font-weight:600;color:var(--bleu);margin:0}
+button{font:inherit;font-weight:500;border:1px solid var(--bleu);background:#fff;color:var(--bleu);border-radius:4px;padding:8px 15px;cursor:pointer}
+button:hover{background:var(--clair)}button.p{background:var(--bleu);color:#fff}button.p:hover{background:#0f4678}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--or);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 430px;height:calc(100vh - 73px)}
+#scene{background:#eef2f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;min-height:0;min-width:0}
+#scene.sur{background:#d6e6f4}
+canvas{max-width:100%;max-height:calc(100vh - 160px);box-shadow:0 2px 14px #175a9633;background:#fff;display:block}
+canvas.photo{cursor:grab}
+#reglages{overflow:auto;border-left:1px solid var(--trait);padding:18px 22px 30px}
+h2{color:var(--bleu);font-size:17px;font-weight:600;margin:0 0 8px}
+.bloc{padding:0 0 16px;margin:0 0 16px;border-bottom:1px solid var(--trait)}.bloc:last-of-type{border:0;margin:0}
+.choix{display:flex;flex-wrap:wrap;gap:8px}.choix button{flex:1 1 auto;padding:7px 10px}.choix [aria-pressed=true]{background:var(--bleu);color:#fff}
+.champ{display:block;margin:0 0 10px;font-size:14.5px}.champ textarea,.champ input[type=text]{display:block;width:100%;font:inherit;font-size:16px;padding:8px 10px;margin-top:3px;border:1px solid #9fb3c5;border-radius:4px;color:inherit;background:#fff;resize:vertical}
+input[type=range]{display:block;width:100%;accent-color:var(--bleu)}
+.texte{margin-bottom:16px}.texte .champ{margin:0 0 4px}.reglage{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--gris)}
+.coche{display:flex;gap:9px;align-items:center;margin:10px 0;cursor:pointer}.coche input{width:18px;height:18px;accent-color:var(--bleu)}
+.note{color:var(--gris);font-size:14px;margin:6px 0 0}
+#alertes{margin:0 0 14px;padding:10px 14px 10px 30px;background:#fdf0cd;border-left:4px solid var(--or);font-size:15px}
+#fin{position:sticky;bottom:-30px;background:#fff;padding:12px 0;border-top:1px solid var(--trait);display:flex;gap:8px;flex-wrap:wrap}#fin .p{flex:1}
+@media(max-width:900px){header{padding:6px 14px}header img{height:36px}main{display:block;height:auto}#scene{position:sticky;top:0;z-index:2;padding:8px;gap:4px}canvas{max-height:38vh}#scene .note{font-size:12.5px;margin:0}#reglages{border:0;padding:16px 14px 20px;overflow:visible}#fin{bottom:0}button{min-height:44px}}
+</style></head><body>
+<header><img src="logo.png" alt="REM" id="logo"><h1>Visuels</h1></header>
+<main>
+<div id="scene"><canvas id="c" tabindex="0" role="img" aria-label="Aperçu du visuel"></canvas><p class="note" id="aide"></p></div>
+<div id="reglages">
+<div class="bloc"><h2>1. L'image</h2><div class="choix"><button id="b-photo">Choisir une image</button><button id="b-retirer" hidden>Retirer l'image</button></div>
+<input type="file" id="fichier" accept="image/*" hidden>
+<p class="note" id="n-photo">Tu peux aussi la glisser ici ou la coller. Sans image, le fond est uni.</p>
+<div id="cadre" hidden><div class="choix" id="cadrages" style="margin-top:12px"></div>
+<div id="b-vide" hidden><span class="champ" style="margin:10px 0 4px">Couleur autour de l'image</span><div class="choix" id="vides"></div></div>
+<label class="champ" style="margin-top:10px">Agrandir l'image<input type="range" id="zoom" min="1" max="3" step="0.01" value="1"></label>
+<label class="champ">Assombrir l'image<input type="range" id="sombre" min="0" max="0.7" step="0.01" value="0"></label></div></div>
+<div class="bloc"><h2>2. Le format</h2><div class="choix" id="formats"></div></div>
+<div class="bloc"><h2>3. Le modèle</h2><div class="choix" id="modeles"></div></div>
+<div class="bloc"><h2>4. Les textes</h2><div id="champs"></div>
+<div id="place"><span class="champ" style="margin-bottom:4px">Place du titre</span><div class="choix" id="places" style="margin-bottom:12px"></div></div>
+<p class="note">Double-clic sur un curseur : retour à la taille normale.</p></div>
+<div class="bloc"><h2>5. La signature</h2><div class="choix" id="signatures"></div>
+<label class="coche"><input type="checkbox" id="ia"> Illustration générée par IA</label>
+<label class="champ" id="l-credit">Crédit de la photo<input type="text" id="credit" placeholder="Photo : nom de l'auteur ou de l'autrice"></label></div>
+<ul id="alertes" role="status" hidden></ul>
+<div id="fin"><button class="p" id="b-enr">Enregistrer l'image</button><button id="b-copier">Copier</button></div>
+<p class="note" id="msg" role="status">L'image reste sur ton appareil : rien n'est envoyé.</p>
+</div></main>
+<script src="visuels.js"></script>
+</body></html>

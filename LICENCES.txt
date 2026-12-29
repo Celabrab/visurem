@@ -1,0 +1,2 @@
+REM Visuels utilise ce composant libre :
+- Anton, police de caractères, The Anton Project Authors, licence SIL Open Font 1.1, paquet @fontsource/anton. https://github.com/googlefonts/AntonFont
