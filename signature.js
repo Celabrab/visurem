@@ -66,7 +66,8 @@ function maj() {
   prevu ||= requestAnimationFrame(() => {
     prevu = 0; dessiner(3);
     const ex = exemple(); $('b-enr').disabled = $('b-copier').disabled = ex || e.occupe;
-    $('aide').textContent = ex ? 'Exemple : remplis tes informations.' : e.photo ? 'Glisse la photo pour la placer dans le rond.' : 'Il reste à choisir une photo.';
+    $('aide').textContent = ex ? 'Exemple : remplis tes informations.' : e.occupe ? '' : e.photo ? 'Glisse la photo pour la placer dans le rond.' : 'Il reste à choisir une photo.';
+    $('etat').textContent = e.etat || ''; $('etat').hidden = !e.etat;
     $('b-retirer').hidden = $('l-zoom').hidden = !e.photo; $('b-photo').textContent = e.photo ? 'Changer la photo' : 'Choisir une photo';
     c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
     $('scene').className = `f-${e.fond}`;
@@ -87,7 +88,9 @@ for (const [k, nom, ex] of CHAMPS) {
   Object.assign(z, { type: 'text', placeholder: ex, value: e.textes[k], autocomplete: 'off' }); z.dataset.cle = k; z.oninput = () => { e.textes[k] = z.value; maj(); }; l.append(z); $('champs').append(l);
 }
 $('zoom').oninput = ev => { e.zoom = +ev.target.value; maj(); };
+// etat : ce qui se passe avec la photo, affiché en gras sous l'aperçu.
 const dire = m => { $('msg').textContent = m; };
+const direPhoto = m => { e.etat = m; maj(); };
 
 // Rogne le vide autour d'une photo détourée. Renvoie null si la photo n'a pas de transparence.
 function rogner(t) {
@@ -103,14 +106,14 @@ async function placer(n) {
   if (!net) {
     poser(p, false); mot = 'Photo avec son décor : elle remplit le rond.';
     if (e.decor) {
-      dire('Je retire le décor. La première fois, cela peut prendre quelques secondes.'); e.occupe = true; maj();
+      e.occupe = true; direPhoto('Je retire le décor… La première fois, cela peut prendre une minute.');
       await new Promise(ok => setTimeout(ok, 60)); // laisse le message s'afficher
       try { const d = await detourer(p); if (n !== demande) return; net = d && rogner(d); mot = net ? 'Décor remplacé. Vérifie bien le contour des cheveux.' : 'Aucune personne trouvée : la photo garde son décor.'; }
-      catch { if (n !== demande) return; mot = 'Le décor n’a pas pu être retiré. La photo garde son décor.'; }
+      catch (x) { console.error(x); if (n !== demande) return; mot = `Le décor n’a pas pu être retiré. Décoche puis recoche la case pour réessayer. (${x?.message || x})`; }
     }
   }
   e.occupe = false; if (net) poser(net, true);
-  dire(mot); maj();
+  direPhoto(mot);
 }
 function poser(photo, detouree) {
   e.photo = photo; e.detouree = detouree; e.px = e.py = 0; $('zoom').min = detouree ? .5 : 1; e.zoom = $('zoom').value = 1; maj();
@@ -123,13 +126,13 @@ async function ouvrir(f) {
     const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), p = document.createElement('canvas');
     p.width = Math.round(im.naturalWidth * k); p.height = Math.round(im.naturalHeight * k); p.getContext('2d').drawImage(im, 0, 0, p.width, p.height);
     e.origine = p; await placer(n);
-  } catch { if (n === demande) dire('Cette photo ne s’ouvre pas. Essaie un fichier JPG ou PNG.'); }
+  } catch { if (n === demande) direPhoto('Cette photo ne s’ouvre pas. Essaie un fichier JPG ou PNG.'); }
   finally { URL.revokeObjectURL(url); }
 }
 $('b-photo').onclick = () => $('fichier').click();
 $('fichier').onchange = ev => { ouvrir(ev.target.files[0]); ev.target.value = ''; };
 $('decor').onchange = ev => { e.decor = ev.target.checked; if (e.origine) placer(++demande); };
-$('b-retirer').onclick = () => { demande++; e.occupe = false; e.photo = e.origine = null; maj(); };
+$('b-retirer').onclick = () => { demande++; e.occupe = false; e.photo = e.origine = null; e.etat = ''; maj(); };
 addEventListener('dragover', ev => { ev.preventDefault(); $('scene').classList.add('sur'); });
 addEventListener('dragleave', ev => { if (!ev.relatedTarget) $('scene').classList.remove('sur'); });
 addEventListener('drop', ev => { ev.preventDefault(); $('scene').classList.remove('sur'); ouvrir(ev.dataTransfer.files[0]); });

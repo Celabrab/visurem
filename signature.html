@@ -3,16 +3,17 @@
 <!-- Aucune donnée ne peut sortir : la page ne parle qu'à son propre site. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 <style>
 @font-face{font-family:Montserrat;src:url(montserrat.woff2) format("woff2");font-weight:100 900}
 /* Le damier montre ce qui est transparent. Il n'est pas dans l'image enregistrée. */
 canvas{width:100%;max-width:1000px;box-shadow:none;background:repeating-conic-gradient(#d3dbe3 0 25%,#fff 0 50%) 0 0/20px 20px}
 #scene.f-blanc canvas{background:#fff}#scene.f-sombre canvas{background:#202124}
+#etat{margin:4px 0 0;padding:6px 14px;font-weight:600;color:var(--bleu);background:#fff;border-left:4px solid var(--or);text-align:center;overflow-wrap:anywhere}
 </style></head><body>
 <header><img src="logo.png" alt="REM" id="logo"><h1>Visuels</h1><nav><a href="./">Visuels</a><a href="signature.html" aria-current="page">Signature mail</a></nav></header>
 <main>
-<div id="scene"><canvas id="c" tabindex="0" role="img" aria-label="Aperçu de la signature"></canvas><div class="choix" id="fonds"></div><p class="note" id="aide"></p></div>
+<div id="scene"><canvas id="c" tabindex="0" role="img" aria-label="Aperçu de la signature"></canvas><div class="choix" id="fonds"></div><p id="etat" role="status" hidden></p><p class="note" id="aide"></p></div>
 <div id="reglages">
 <div class="bloc"><h2>1. La photo</h2><div class="choix"><button id="b-photo">Choisir une photo</button><button id="b-retirer" hidden>Retirer la photo</button></div>
 <input type="file" id="fichier" accept="image/*" hidden>
@@ -24,6 +25,6 @@ canvas{width:100%;max-width:1000px;box-shadow:none;background:repeating-conic-gr
 <div id="fin"><button class="p" id="b-enr">Enregistrer la signature</button><button id="b-copier">Copier</button></div>
 <p class="note" id="msg" role="status">Rien n'est envoyé : la photo et les coordonnées restent sur ton appareil.</p>
 </div></main>
-<script src="detourage.js"></script>
-<script src="signature.js"></script>
+<script src="detourage.js?v=3"></script>
+<script src="signature.js?v=3"></script>
 </body></html>
