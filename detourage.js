@@ -1,21 +1,23 @@
 'use strict';
-// Sépare une personne de son décor, sur l'appareil. Programme : MediaPipe (voir LICENCES.txt), chargé seulement au premier usage.
+// Sépare une personne de son décor, sur l'appareil. Modèle MODNet, moteur ONNX Runtime (voir LICENCES.txt), chargés au premier usage.
 let outil = null;
 const preparer = () => outil ||= (async () => {
-  const { ImageSegmenter, FilesetResolver } = await import('./detourage/vision_bundle.mjs');
-  const base = new URL('detourage', location.href).href;
-  return ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(base), { baseOptions: { modelAssetPath: `${base}/personne.tflite`, delegate: 'CPU' }, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false });
+  const ort = await import('./detourage/ort.wasm.min.mjs');
+  ort.env.wasm.wasmPaths = new URL('detourage/', location.href).href; ort.env.wasm.numThreads = 1;
+  const r = await fetch('detourage/personne.onnx'); if (!r.ok) throw new Error(`modèle : ${r.status}`);
+  return { ort, modele: await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'] }) };
 })().catch(x => { outil = null; throw x; });
 
 const toile = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-// Masque de 512 de côté au plus, pour une zone de la photo.
-function masque(seg, photo, [X, Y, l, h]) {
-  const k = Math.min(1, 512 / Math.max(l, h)), p = toile(Math.max(1, Math.round(l * k)), Math.max(1, Math.round(h * k)));
-  p.getContext('2d').drawImage(photo, X, Y, l, h, 0, 0, p.width, p.height);
-  const r = seg.segment(p), n = r.confidenceMasks.length, m = r.confidenceMasks[0], w = m.width, H = m.height;
-  // Un modèle à plusieurs catégories donne d'abord le décor ; le modèle simple donne directement la personne.
-  const v = n > 1 ? m.getAsFloat32Array().map(q => 1 - q) : m.getAsFloat32Array().slice(); r.close();
-  return { v, w, h: H };
+// Masque d'une zone de la photo : de 0 (décor) à 1 (personne), avec les demi-teintes des cheveux.
+async function masque({ ort, modele }, photo, [X, Y, l, h]) {
+  const k = 512 / Math.min(l, h), cote = v => Math.min(1024, Math.max(32, Math.round(v * k / 32) * 32)), w = cote(l), H = cote(h), p = toile(w, H), x = p.getContext('2d');
+  x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, H); x.drawImage(photo, X, Y, l, h, 0, 0, w, H);
+  const d = x.getImageData(0, 0, w, H).data, n = w * H, e = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) e[c * n + i] = d[i * 4 + c] / 127.5 - 1;
+  const r = await modele.run({ [modele.inputNames[0]]: new ort.Tensor('float32', e, [1, 3, H, w]) });
+  // Les teintes presque nulles sont un voile de décor, les presque pleines sont la personne.
+  return { v: Float32Array.from(r[modele.outputNames[0]].data, q => Math.min(1, Math.max(0, (q - .06) / .88))), w, h: H };
 }
 // Ne garde que la plus grande forme d'un seul tenant : les morceaux de décor isolés disparaissent.
 function principale({ v, w, h }) {
@@ -41,19 +43,41 @@ function principale({ v, w, h }) {
 // Renvoie la photo sans son décor, ou null si aucune personne n'est trouvée.
 async function detourer(photo) {
   const seg = await preparer(), W = photo.width, H = photo.height;
-  let zone = [0, 0, W, H], m = masque(seg, photo, zone), p = principale(m);
+  let zone = [0, 0, W, H], m = await masque(seg, photo, zone), p = principale(m);
   if (p.part < .01) return null;
   // Personne petite dans la photo : second passage sur elle seule, pour des contours plus fins.
   const [a, b, c, d] = p.boite, mx = (c - a) * .15, my = (d - b) * .1, z = [Math.max(0, a - mx) * W, Math.max(0, b - my) * H, Math.min(1, c + mx) * W, Math.min(1, d + my) * H];
   if ((z[2] - z[0]) * (z[3] - z[1]) < W * H * .6) {
-    const z2 = [z[0], z[1], z[2] - z[0], z[3] - z[1]], m2 = masque(seg, photo, z2), p2 = principale(m2);
+    const z2 = [z[0], z[1], z[2] - z[0], z[3] - z[1]], m2 = await masque(seg, photo, z2), p2 = principale(m2);
     if (p2.part > .05) { zone = z2; m = m2; }
   }
-  // Le bord est resserré vers la personne, sinon un liseré de décor reste visible autour des cheveux.
-  const t = toile(m.w, m.h), x = t.getContext('2d'), i = x.createImageData(m.w, m.h);
-  m.v.forEach((v, n) => { const s = Math.min(1, Math.max(0, (v - .5) / .4)); i.data[n * 4 + 3] = 255 * s * s * (3 - 2 * s); });
-  x.putImageData(i, 0, 0);
-  const s = toile(Math.round(zone[2]), Math.round(zone[3])), y = s.getContext('2d'); y.imageSmoothingQuality = 'high';
-  y.drawImage(photo, ...zone, 0, 0, s.width, s.height); y.globalCompositeOperation = 'destination-in'; y.drawImage(t, 0, 0, s.width, s.height);
+  return assembler(photo, zone, m);
+}
+
+// Moyenne sur un carré de rayon r, canal par canal.
+function flou(a, w, h, r) {
+  const t = new Float32Array(a.length), s = new Float32Array(a.length), n = 2 * r + 1;
+  for (let y = 0; y < h; y++) { let q = 0; for (let i = -r; i <= r; i++) q += a[y * w + Math.min(w - 1, Math.max(0, i))]; for (let x = 0; x < w; x++) { t[y * w + x] = q / n; q += a[y * w + Math.min(w - 1, x + r + 1)] - a[y * w + Math.max(0, x - r)]; } }
+  for (let x = 0; x < w; x++) { let q = 0; for (let i = -r; i <= r; i++) q += t[Math.min(h - 1, Math.max(0, i)) * w + x]; for (let y = 0; y < h; y++) { s[y * w + x] = q / n; q += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
   return s;
+}
+// Applique le masque, et retire des bords la couleur de l'ancien décor : sinon un mur blanc laisse un liseré dans les cheveux.
+function assembler(photo, zone, m) {
+  const k = Math.min(1, 1100 / Math.max(zone[2], zone[3])), w = Math.round(zone[2] * k), h = Math.round(zone[3] * k), n = w * h;
+  const t = toile(m.w, m.h), tx = t.getContext('2d'), ti = tx.createImageData(m.w, m.h); m.v.forEach((v, i) => { ti.data[i * 4 + 3] = 255 * v; }); tx.putImageData(ti, 0, 0);
+  const g = toile(w, h), gx = g.getContext('2d'); gx.imageSmoothingQuality = 'high'; gx.drawImage(t, 0, 0, w, h); const am = gx.getImageData(0, 0, w, h).data;
+  const s = toile(w, h), x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(photo, ...zone, 0, 0, w, h); const im = x.getImageData(0, 0, w, h), d = im.data;
+  const a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) { a[i] = am[i * 4 + 3] / 255; b[i] = 1 - a[i]; }
+  const rayons = [Math.max(4, Math.round(Math.max(w, h) * .06)), 3], fa = rayons.map(r => flou(a, w, h, r));
+  for (let c = 0; c < 3; c++) {
+    const I = new Float32Array(n); for (let i = 0; i < n; i++) I[i] = d[i * 4 + c];
+    let F = I, B = I;
+    rayons.forEach((r, q) => {
+      const f = flou(F.map((v, i) => v * a[i]), w, h, r), e = flou(B.map((v, i) => v * b[i]), w, h, r); F = new Float32Array(n); B = e;
+      for (let i = 0; i < n; i++) { f[i] /= fa[q][i] + 1e-4; e[i] /= 1 - fa[q][i] + 1e-4; F[i] = Math.min(255, Math.max(0, f[i] + a[i] * (I[i] - a[i] * f[i] - b[i] * e[i]))); }
+    });
+    for (let i = 0; i < n; i++) d[i * 4 + c] = F[i];
+  }
+  for (let i = 0; i < n; i++) d[i * 4 + 3] = 255 * a[i];
+  x.putImageData(im, 0, 0); return s;
 }
