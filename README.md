@@ -11,3 +11,7 @@ Tout se fait sur l'appareil : l'image n'est envoyée nulle part. Couleurs, signa
 Le décor de la photo est retiré sur l'appareil par `detourage.js`, avec le modèle MODNet du dossier `detourage`. La règle « Content-Security-Policy » en haut de `signature.html` empêche tout envoi vers un autre site.
 
 Après chaque changement d'un fichier `.js` ou `.css`, augmenter le numéro `?v=` dans `index.html` et `signature.html` : sinon les navigateurs gardent l'ancien fichier en mémoire.
+
+## Icône d'écran d'accueil
+
+`apple-touch-icon.png` sert à l'iPhone, `icone-192.png` et `icone-512.png` à Android et à l'onglet du navigateur. L'icône reprend le gabarit des visuels, sans le logo de REM.
